@@ -1,0 +1,116 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<!-- Privacy lock: the page may only talk to itself. connect-src / img-src block every other host, so no photo data can be sent anywhere.
+     'unsafe-eval' is required by the bundled HEIC decoder (heic2any); it does not allow network access. -->
+<meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self' 'unsafe-eval' 'wasm-unsafe-eval'; style-src 'self'; img-src 'self' blob: data:; connect-src 'self' blob: data:; worker-src 'self' blob:; object-src 'none'; base-uri 'none'; form-action 'none'">
+<meta name="referrer" content="no-referrer">
+<title>photoscrub: remove location & hidden data from photos, privately</title>
+<meta name="description" content="See what your photos reveal (GPS location, phone model, time) and remove it before you share. Free, no uploads, works offline. JPEG, PNG, WebP losslessly; HEIC converted.">
+<meta name="theme-color" content="#0a0a0a">
+<link rel="manifest" href="manifest.webmanifest">
+<link rel="icon" href="icons/icon.svg" type="image/svg+xml">
+<link rel="apple-touch-icon" href="icons/icon-192.png">
+<link rel="stylesheet" href="style.css">
+</head>
+<body>
+<header class="wrap">
+  <div class="brand"><img src="icons/icon.svg" alt="" width="36" height="36"><span>photo<b>scrub</b></span></div>
+  <a class="gh" href="https://github.com/dhruvbharti6060/photoscrub" rel="noopener">Source on GitHub</a>
+</header>
+
+<main class="wrap">
+  <section class="hero">
+    <h1>Your photos know <em>where you live.</em></h1>
+    <p class="lead">Phones hide your exact GPS location, device and the time in every photo. See what yours give away, then remove it before you post, sell or send.</p>
+    <ul class="promises">
+      <li><strong>No uploads.</strong> Everything runs on your device.</li>
+      <li><strong>No quality loss.</strong> JPEG, PNG &amp; WebP are cleaned without re-compressing.</li>
+      <li><strong>Works offline.</strong> Install it like an app.</li>
+    </ul>
+  </section>
+
+  <label id="drop" class="drop" tabindex="0">
+    <input id="file" type="file" accept="image/*,.heic,.heif" multiple hidden>
+    <span class="drop-big">Drop photos here</span>
+    <span class="drop-small">or tap to choose · paste works too · JPEG, PNG, WebP, HEIC, AVIF, GIF</span>
+  </label>
+
+  <details class="options">
+    <summary>Options</summary>
+    <div class="opt-grid">
+      <label class="check"><input type="checkbox" id="keepIcc" checked> Keep colour profile <small>(not identifying; keeps colours accurate)</small></label>
+      <label>Output format
+        <select id="format">
+          <option value="same">Same as original (lossless when possible)</option>
+          <option value="image/jpeg">Convert to JPEG</option>
+          <option value="image/webp">Convert to WebP</option>
+          <option value="image/png">Convert to PNG</option>
+        </select>
+      </label>
+      <label>Resize longest side
+        <select id="maxSide">
+          <option value="0">Don't resize</option>
+          <option value="4096">4096 px</option>
+          <option value="2560">2560 px</option>
+          <option value="1920">1920 px</option>
+          <option value="1280">1280 px</option>
+          <option value="1024">1024 px</option>
+        </select>
+      </label>
+      <label>Quality (when re-encoding) <output id="qOut">90</output>
+        <input type="range" id="quality" min="50" max="100" value="90">
+      </label>
+    </div>
+    <p class="hint">Converting or resizing re-encodes the image, which also removes all metadata. HEIC, AVIF and GIF are always converted (to JPEG, or PNG for GIF).</p>
+  </details>
+
+  <section id="bar" class="bar" hidden>
+    <div id="summary" class="summary"></div>
+    <div class="bar-actions">
+      <button id="shareAll" class="btn ghost" hidden>Share</button>
+      <button id="zip" class="btn">Download all</button>
+      <button id="clear" class="btn ghost">Clear</button>
+    </div>
+  </section>
+
+  <ul id="list" class="list"></ul>
+
+  <section class="how">
+    <h2>What's hiding in a photo?</h2>
+    <div class="cards">
+      <div><h3>📍 Exact location</h3><p>GPS coordinates accurate to a few metres: your home, your kid's school, your office.</p></div>
+      <div><h3>📱 Your device</h3><p>Phone make and model, lens, software version, sometimes a serial number or owner name.</p></div>
+      <div><h3>🕒 When</h3><p>The exact second it was taken. That's enough to work out routines.</p></div>
+      <div><h3>✍️ Hidden text</h3><p>Editing history, author names, comments and Photoshop/XMP data.</p></div>
+    </div>
+    <h2>How photoscrub removes it</h2>
+    <p>JPEG, PNG and WebP files are made of blocks. photoscrub cuts out only the metadata blocks (EXIF, XMP, IPTC, comments, text chunks) and leaves the image data byte-for-byte untouched, so there's <strong>zero quality loss</strong> and the file usually gets smaller. If the photo is rotated, a tiny block holding only the rotation is put back so it still displays the right way up. Then the result is re-checked, and you see a ✓ only if no location or device data remains.</p>
+    <p>Some apps (WhatsApp, Instagram) strip some data on upload. Email, cloud drives, marketplaces, forums and "send as file" usually don't.</p>
+  </section>
+</main>
+
+<footer class="wrap">
+  <p>Free &amp; open source (MIT). No analytics, no cookies, no server. <a href="https://github.com/dhruvbharti6060/photoscrub" rel="noopener">View the code</a>.</p>
+</footer>
+
+<template id="item-tpl">
+  <li class="item">
+    <div class="thumb"><img alt=""></div>
+    <div class="body">
+      <div class="row1"><span class="name"></span><span class="sizes"></span></div>
+      <div class="reveals"></div>
+      <div class="status"></div>
+    </div>
+    <div class="actions">
+      <a class="btn small dl" download>Download</a>
+      <button class="btn small ghost share" hidden>Share</button>
+    </div>
+  </li>
+</template>
+
+<script type="module" src="src/app.js"></script>
+</body>
+</html>
